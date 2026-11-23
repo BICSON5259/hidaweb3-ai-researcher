@@ -8,12 +8,16 @@ from scanner import start_scanner
 
 app = Flask(__name__)
 
+_scanner_thread = None
+_scanner_lock = threading.Lock()
+
 
 @app.route("/")
 def home():
     return jsonify({
         "status": "online",
-        "bot": "Hidaweb3 AI Researcher"
+        "bot": "Hidaweb3 AI Researcher",
+        "scanner": "starting/active"
     })
 
 
@@ -63,11 +67,21 @@ def run_scanner():
     asyncio.run(start_scanner())
 
 
-if __name__ == "__main__":
-    scanner_thread = threading.Thread(
-        target=run_scanner,
-        daemon=True
-    )
-    scanner_thread.start()
+def start_scanner_thread():
+    global _scanner_thread
+    with _scanner_lock:
+        if _scanner_thread is None or not _scanner_thread.is_alive():
+            _scanner_thread = threading.Thread(
+                target=run_scanner,
+                daemon=True,
+                name="hidaweb3-scanner"
+            )
+            _scanner_thread.start()
 
-    app.run(host="0.0.0.0", port=10000)
+
+# Start the scanner when the app module loads under Gunicorn/Render.
+start_scanner_thread()
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "10000")))
